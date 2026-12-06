@@ -1,4 +1,4 @@
-import type { GSCClient, Dimension, SearchType, AnalyticsQueryInput, AnalyticsFilter } from '@gsc-cli/sdk'
+import type { GSCClient, Dimension, SearchType, AggregationType, AnalyticsQueryInput, AnalyticsFilter } from '@gsc-cli/sdk'
 
 type Client = Pick<GSCClient, 'analytics' | 'httpClient'>
 
@@ -11,6 +11,9 @@ export interface AnalyticsQueryOptions {
   dimensions?: Dimension[]
   limit?: number
   type?: SearchType
+  dataState?: 'final' | 'all' | 'hourly_all'
+  aggregationType?: AggregationType
+  startRow?: number
   filters?: string[]
 }
 
@@ -30,6 +33,31 @@ function toIsoDate(d: Date): string {
  *   ~   → contains
  */
 type FilterOperator = NonNullable<AnalyticsFilter['operator']>
+
+const DATA_STATES = ['final', 'all', 'hourly_all'] as const
+
+const AGGREGATION_TYPES = ['auto', 'byPage', 'byProperty', 'byNewsShowcasePanel'] as const
+
+// The Search Console API's startRow is an int32; larger values 400 at the server.
+const GSC_MAX_START_ROW = 2_147_483_647
+
+function parseAggregationType(raw: string): AggregationType {
+  if ((AGGREGATION_TYPES as readonly string[]).includes(raw)) return raw as AggregationType
+  throw Object.assign(new Error(`invalid aggregation type: ${raw}`), {
+    code: 'BAD_ARGS',
+    hint: 'Valid values: auto, byPage, byProperty, byNewsShowcasePanel',
+  })
+}
+
+function parseDataState(raw: string): 'final' | 'all' | 'hourly_all' {
+  if ((DATA_STATES as readonly string[]).includes(raw)) {
+    return raw as 'final' | 'all' | 'hourly_all'
+  }
+  throw Object.assign(new Error(`invalid data state: ${raw}`), {
+    code: 'BAD_ARGS',
+    hint: 'Valid values: final (default), all (includes fresh data), hourly_all (for the hour dimension)',
+  })
+}
 
 function parseFilter(raw: string): AnalyticsFilter {
   const operators: Array<[string, FilterOperator]> = [
@@ -76,6 +104,23 @@ export async function runAnalyticsQuery(options: AnalyticsQueryOptions) {
   }
   if (options.dimensions !== undefined) queryInput.dimensions = options.dimensions
   if (options.type !== undefined) queryInput.type = options.type
+  if (options.dataState !== undefined) queryInput.dataState = parseDataState(options.dataState)
+  if (options.aggregationType !== undefined) {
+    queryInput.aggregationType = parseAggregationType(options.aggregationType)
+  }
+  if (options.startRow !== undefined) {
+    if (
+      !Number.isInteger(options.startRow) ||
+      options.startRow < 0 ||
+      options.startRow > GSC_MAX_START_ROW
+    ) {
+      throw Object.assign(new Error(`invalid start row: ${options.startRow}`), {
+        code: 'BAD_ARGS',
+        hint: `start row must be a non-negative integer <= ${GSC_MAX_START_ROW} (zero-based offset)`,
+      })
+    }
+    queryInput.startRow = options.startRow
+  }
   if (options.filters !== undefined && options.filters.length > 0) {
     queryInput.dimensionFilterGroups = [
       { filters: options.filters.map(parseFilter) },

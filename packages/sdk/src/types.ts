@@ -33,12 +33,15 @@ export type SearchType =
   | 'discover'
   | 'googleNews'
 
+export type AggregationType = 'auto' | 'byPage' | 'byProperty' | 'byNewsShowcasePanel'
+
 export type Dimension =
   | 'query'
   | 'page'
   | 'country'
   | 'device'
   | 'date'
+  | 'hour'
   | 'searchAppearance'
 
 export interface AnalyticsFilter {
@@ -64,10 +67,11 @@ export interface AnalyticsQueryInput {
   endDate: string
   dimensions?: Dimension[]
   type?: SearchType
+  aggregationType?: AggregationType
   dimensionFilterGroups?: AnalyticsFilterGroup[]
   rowLimit?: number
   startRow?: number
-  dataState?: 'final' | 'all'
+  dataState?: 'final' | 'all' | 'hourly_all'
 }
 
 export interface AnalyticsRow {

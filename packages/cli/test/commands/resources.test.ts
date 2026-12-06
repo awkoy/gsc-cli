@@ -101,6 +101,34 @@ describe('sitemaps commands', () => {
     expect(data).toEqual([])
   })
 
+  it('list forwards sitemapIndex to the SDK', async () => {
+    const c = mkClient()
+    c.sitemaps.list.mockResolvedValue({ sitemap: [] })
+    await runSitemapsList({
+      client: c as never,
+      siteUrl: 'https://a/',
+      sitemapIndex: 'https://a/sitemapindex.xml',
+    })
+    expect(c.sitemaps.list).toHaveBeenCalledWith({
+      siteUrl: 'https://a/',
+      sitemapIndex: 'https://a/sitemapindex.xml',
+    })
+  })
+
+  it('list omits sitemapIndex when not given', async () => {
+    const c = mkClient()
+    c.sitemaps.list.mockResolvedValue({ sitemap: [] })
+    await runSitemapsList({ client: c as never, siteUrl: 'https://a/' })
+    expect(c.sitemaps.list).toHaveBeenCalledWith({ siteUrl: 'https://a/' })
+  })
+
+  it('list treats an empty sitemapIndex as absent', async () => {
+    const c = mkClient()
+    c.sitemaps.list.mockResolvedValue({ sitemap: [] })
+    await runSitemapsList({ client: c as never, siteUrl: 'https://a/', sitemapIndex: '' })
+    expect(c.sitemaps.list).toHaveBeenCalledWith({ siteUrl: 'https://a/' })
+  })
+
   it('get passes siteUrl and feedpath through', async () => {
     const c = mkClient()
     c.sitemaps.get.mockResolvedValue({ path: 'sitemap.xml' })
@@ -158,6 +186,207 @@ describe('analytics query', () => {
     const arg = c.analytics.query.mock.calls[0]![0]
     expect(arg.startDate).toBe('2026-01-01')
     expect(arg.endDate).toBe('2026-01-31')
+  })
+
+  it('accepts the hour dimension', async () => {
+    const c = mkClient()
+    c.analytics.query.mockResolvedValue({ rows: [] })
+    await runAnalyticsQuery({
+      client: c as never,
+      siteUrl: 'https://a/',
+      start: '2026-01-01',
+      dimensions: ['hour'],
+    })
+    const arg = c.analytics.query.mock.calls[0]![0]
+    expect(arg.dimensions).toEqual(['hour'])
+  })
+
+  it('pairs the hour dimension with the hourly_all data state', async () => {
+    const c = mkClient()
+    c.analytics.query.mockResolvedValue({ rows: [] })
+    await runAnalyticsQuery({
+      client: c as never,
+      siteUrl: 'https://a/',
+      start: '2026-01-01',
+      dimensions: ['hour'],
+      dataState: 'hourly_all',
+    })
+    const arg = c.analytics.query.mock.calls[0]![0]
+    expect(arg.dimensions).toEqual(['hour'])
+    expect(arg.dataState).toBe('hourly_all')
+  })
+
+  it('passes dataState through to the SDK', async () => {
+    const c = mkClient()
+    c.analytics.query.mockResolvedValue({ rows: [] })
+    await runAnalyticsQuery({
+      client: c as never,
+      siteUrl: 'https://a/',
+      start: '2026-01-01',
+      dataState: 'all',
+    })
+    const arg = c.analytics.query.mock.calls[0]![0]
+    expect(arg.dataState).toBe('all')
+  })
+
+  it('omits dataState when not specified', async () => {
+    const c = mkClient()
+    c.analytics.query.mockResolvedValue({ rows: [] })
+    await runAnalyticsQuery({
+      client: c as never,
+      siteUrl: 'https://a/',
+      start: '2026-01-01',
+    })
+    const arg = c.analytics.query.mock.calls[0]![0]
+    expect(arg).not.toHaveProperty('dataState')
+  })
+
+  it('passes an explicit dataState of final through to the SDK', async () => {
+    const c = mkClient()
+    c.analytics.query.mockResolvedValue({ rows: [] })
+    await runAnalyticsQuery({
+      client: c as never,
+      siteUrl: 'https://a/',
+      start: '2026-01-01',
+      dataState: 'final',
+    })
+    const arg = c.analytics.query.mock.calls[0]![0]
+    expect(arg.dataState).toBe('final')
+  })
+
+  it('rejects an empty dataState rather than silently defaulting', async () => {
+    const c = mkClient()
+    await expect(
+      runAnalyticsQuery({
+        client: c as never,
+        siteUrl: 'https://a/',
+        start: '2026-01-01',
+        dataState: '' as never,
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_ARGS' })
+  })
+
+  it('rejects an invalid dataState', async () => {
+    const c = mkClient()
+    await expect(
+      runAnalyticsQuery({
+        client: c as never,
+        siteUrl: 'https://a/',
+        start: '2026-01-01',
+        dataState: 'bogus' as never,
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_ARGS' })
+  })
+
+  it('passes aggregationType through to the SDK', async () => {
+    const c = mkClient()
+    c.analytics.query.mockResolvedValue({ rows: [] })
+    await runAnalyticsQuery({
+      client: c as never,
+      siteUrl: 'https://a/',
+      start: '2026-01-01',
+      aggregationType: 'byProperty',
+    })
+    const arg = c.analytics.query.mock.calls[0]![0]
+    expect(arg.aggregationType).toBe('byProperty')
+  })
+
+  it('rejects an invalid aggregationType', async () => {
+    const c = mkClient()
+    await expect(
+      runAnalyticsQuery({
+        client: c as never,
+        siteUrl: 'https://a/',
+        start: '2026-01-01',
+        aggregationType: 'sideways' as never,
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_ARGS' })
+  })
+
+  it('rejects an empty aggregationType rather than silently defaulting', async () => {
+    const c = mkClient()
+    await expect(
+      runAnalyticsQuery({
+        client: c as never,
+        siteUrl: 'https://a/',
+        start: '2026-01-01',
+        aggregationType: '' as never,
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_ARGS' })
+  })
+
+  it('passes the byNewsShowcasePanel aggregationType through to the SDK', async () => {
+    const c = mkClient()
+    c.analytics.query.mockResolvedValue({ rows: [] })
+    await runAnalyticsQuery({
+      client: c as never,
+      siteUrl: 'https://a/',
+      start: '2026-01-01',
+      aggregationType: 'byNewsShowcasePanel',
+    })
+    const arg = c.analytics.query.mock.calls[0]![0]
+    expect(arg.aggregationType).toBe('byNewsShowcasePanel')
+  })
+
+  it('passes startRow through to the SDK', async () => {
+    const c = mkClient()
+    c.analytics.query.mockResolvedValue({ rows: [] })
+    await runAnalyticsQuery({
+      client: c as never,
+      siteUrl: 'https://a/',
+      start: '2026-01-01',
+      startRow: 5000,
+    })
+    const arg = c.analytics.query.mock.calls[0]![0]
+    expect(arg.startRow).toBe(5000)
+  })
+
+  it('rejects a negative startRow', async () => {
+    const c = mkClient()
+    await expect(
+      runAnalyticsQuery({
+        client: c as never,
+        siteUrl: 'https://a/',
+        start: '2026-01-01',
+        startRow: -1,
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_ARGS' })
+  })
+
+  it('rejects a non-numeric startRow (NaN)', async () => {
+    const c = mkClient()
+    await expect(
+      runAnalyticsQuery({
+        client: c as never,
+        siteUrl: 'https://a/',
+        start: '2026-01-01',
+        startRow: Number.NaN,
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_ARGS' })
+  })
+
+  it('rejects a fractional startRow', async () => {
+    const c = mkClient()
+    await expect(
+      runAnalyticsQuery({
+        client: c as never,
+        siteUrl: 'https://a/',
+        start: '2026-01-01',
+        startRow: 1.5,
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_ARGS' })
+  })
+
+  it('rejects a startRow above the API int32 limit', async () => {
+    const c = mkClient()
+    await expect(
+      runAnalyticsQuery({
+        client: c as never,
+        siteUrl: 'https://a/',
+        start: '2026-01-01',
+        startRow: 3_000_000_000,
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_ARGS' })
   })
 
   it('throws when neither --start nor --days provided', async () => {
@@ -299,6 +528,42 @@ describe('analytics query', () => {
 })
 
 describe('inspect single url', () => {
+  it('forwards languageCode to the SDK', async () => {
+    const c = mkClient()
+    c.inspection.inspect.mockResolvedValue({ indexStatusResult: { verdict: 'PASS' } })
+    await runInspectUrl({
+      client: c as never,
+      siteUrl: 'https://a/',
+      url: 'https://a/p',
+      languageCode: 'pt-BR',
+    })
+    expect(c.inspection.inspect).toHaveBeenCalledWith({
+      siteUrl: 'https://a/',
+      inspectionUrl: 'https://a/p',
+      languageCode: 'pt-BR',
+    })
+  })
+
+  it('omits languageCode when not given', async () => {
+    const c = mkClient()
+    c.inspection.inspect.mockResolvedValue({ indexStatusResult: { verdict: 'PASS' } })
+    await runInspectUrl({ client: c as never, siteUrl: 'https://a/', url: 'https://a/p' })
+    expect(c.inspection.inspect).toHaveBeenCalledWith({
+      siteUrl: 'https://a/',
+      inspectionUrl: 'https://a/p',
+    })
+  })
+
+  it('treats an empty languageCode as absent', async () => {
+    const c = mkClient()
+    c.inspection.inspect.mockResolvedValue({ indexStatusResult: { verdict: 'PASS' } })
+    await runInspectUrl({ client: c as never, siteUrl: 'https://a/', url: 'https://a/p', languageCode: '' })
+    expect(c.inspection.inspect).toHaveBeenCalledWith({
+      siteUrl: 'https://a/',
+      inspectionUrl: 'https://a/p',
+    })
+  })
+
   it('returns PASS verdict with exit 0', async () => {
     const c = mkClient()
     c.inspection.inspect.mockResolvedValue({ indexStatusResult: { verdict: 'PASS' } })

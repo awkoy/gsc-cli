@@ -21,7 +21,7 @@ import { runInspectSitemap } from './commands/inspect-sitemap.js'
 import { runConfigSet, runConfigGet, runConfigPath } from './commands/config-cmd.js'
 import { runDoctor } from './commands/doctor.js'
 import type { Format } from './output/envelope.js'
-import type { Dimension, SearchType } from '@gsc-cli/sdk'
+import type { AggregationType, Dimension, SearchType } from '@gsc-cli/sdk'
 
 async function getClient() {
   const cfg = await loadConfig()
@@ -185,13 +185,26 @@ const sites = defineCommand({
 
 const sitemapsList = defineCommand({
   meta: { name: 'list', description: 'List sitemaps' },
-  args: globalArgs,
+  args: {
+    ...globalArgs,
+    'sitemap-index': {
+      type: 'string' as const,
+      description: 'Only list sitemaps contained in this sitemap index URL',
+    },
+  },
   async run({ args }) {
     await runCommand({
       command: 'sitemaps list',
       format: await resolveFormat(args.format),
-      execute: async () =>
-        runSitemapsList({ client: await getClient(), siteUrl: await getSite(args.site) }),
+      execute: async () => {
+        const opts: Parameters<typeof runSitemapsList>[0] = {
+          client: await getClient(),
+          siteUrl: await getSite(args.site),
+        }
+        const sitemapIndex = args['sitemap-index']
+        if (sitemapIndex !== undefined && sitemapIndex !== '') opts.sitemapIndex = sitemapIndex
+        return runSitemapsList(opts)
+      },
     })
   },
 })
@@ -277,7 +290,7 @@ const analyticsQuery = defineCommand({
     },
     dimension: {
       type: 'string' as const,
-      description: 'Comma-separated dimensions: page,query,country,device,date,searchAppearance',
+      description: 'Comma-separated dimensions: page,query,country,device,date,hour,searchAppearance',
     },
     limit: {
       type: 'string' as const,
@@ -287,10 +300,23 @@ const analyticsQuery = defineCommand({
       type: 'string' as const,
       description: 'Search type: web, image, video, news, discover, googleNews',
     },
+    'data-state': {
+      type: 'string' as const,
+      description:
+        'Data freshness: final (default), all (includes fresh data), hourly_all (pairs with the hour dimension)',
+    },
+    'aggregation-type': {
+      type: 'string' as const,
+      description: 'Aggregation: auto (default), byPage, byProperty, byNewsShowcasePanel',
+    },
+    'start-row': {
+      type: 'string' as const,
+      description: 'Zero-based row offset to start from (default 0)',
+    },
     filter: {
       type: 'string' as const,
       description:
-        'Filter as dim=value (e.g. country=USA, page~/blog/). Repeatable via comma. Operators: = != ~ !~ =~ !=~',
+        'Filter as dim=value (e.g. country=USA, page~/blog/). Comma-separate to AND. For OR within a dimension use the =~ regex operator (e.g. query=~seo|marketing). Operators: = != ~ !~ =~ !=~',
     },
   },
   async run({ args }) {
@@ -311,6 +337,16 @@ const analyticsQuery = defineCommand({
         if (dims !== undefined) opts.dimensions = dims
         if (args.limit !== undefined && args.limit !== '') opts.limit = Number(args.limit)
         if (args.type !== undefined && args.type !== '') opts.type = args.type as SearchType
+        const dataState = args['data-state']
+        if (dataState !== undefined) {
+          opts.dataState = dataState as 'final' | 'all' | 'hourly_all'
+        }
+        const aggregationType = args['aggregation-type']
+        if (aggregationType !== undefined) {
+          opts.aggregationType = aggregationType as AggregationType
+        }
+        const startRow = args['start-row']
+        if (startRow !== undefined && startRow !== '') opts.startRow = Number(startRow)
         if (args.filter !== undefined && args.filter !== '') {
           opts.filters = args.filter.split(',').map((f) => f.trim()).filter(Boolean)
         }
@@ -348,6 +384,10 @@ const inspect = defineCommand({
       type: 'string' as const,
       description: 'Filter results: indexed, not-indexed, or errors',
     },
+    language: {
+      type: 'string' as const,
+      description: 'BCP-47 language code for issue messages (e.g. en-US, pt-BR)',
+    },
   },
   async run({ args }) {
     const format = await resolveFormat(args.format)
@@ -361,6 +401,7 @@ const inspect = defineCommand({
           const opts: Parameters<typeof runInspectSitemap>[0] = { client, siteUrl }
           if (args.url !== undefined && args.url !== '') opts.sitemapUrl = args.url
           if (args.concurrency !== undefined && args.concurrency !== '') opts.concurrency = Number(args.concurrency)
+          if (args.language !== undefined && args.language !== '') opts.languageCode = args.language
           if (args.filter !== undefined && args.filter !== '') {
             const valid = ['indexed', 'not-indexed', 'errors'] as const
             if (!valid.includes(args.filter as typeof valid[number])) {
@@ -385,12 +426,17 @@ const inspect = defineCommand({
     await runCommand({
       command: 'inspect',
       format,
-      execute: async () =>
-        runInspectUrl({
+      execute: async () => {
+        const opts: Parameters<typeof runInspectUrl>[0] = {
           client: await getClient(),
           siteUrl: await getSite(args.site),
           url: args.url!,
-        }),
+        }
+        if (args.language !== undefined && args.language !== '') {
+          opts.languageCode = args.language
+        }
+        return runInspectUrl(opts)
+      },
     })
   },
 })
